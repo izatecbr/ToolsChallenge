@@ -1,0 +1,901 @@
+{
+  "info": {
+    "name": "ToolsChallenge - API de Pagamentos",
+    "description": "Cenários da API de pagamentos. Rode na ordem (Runner) ou um a um.\n\n**Simulação da autorização:** valor abaixo de 1.00 é NEGADO; a partir de 1.00 é AUTORIZADO.\n\nOs ids das transações são gerados a cada execução (pre-request), então a collection pode ser repetida sem reiniciar a API.\nA variável `baseUrl` aponta para http://localhost:8080.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "idAutorizado",
+      "value": ""
+    },
+    {
+      "key": "idNegado",
+      "value": ""
+    },
+    {
+      "key": "idParcelado",
+      "value": ""
+    },
+    {
+      "key": "idLimite",
+      "value": ""
+    },
+    {
+      "key": "idEmissor",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Pagamento",
+      "item": [
+        {
+          "name": "Pagamento autorizado (AVISTA 500.50)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// id único a cada execução: a collection pode rodar várias vezes sem reiniciar a API",
+                  "pm.collectionVariables.set('idAutorizado', Date.now().toString() + '1');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('AUTORIZADO', () => pm.expect(d.status).to.eql('AUTORIZADO'));",
+                  "pm.test('valor com 2 casas', () => pm.expect(d.valor).to.eql('500.50'));",
+                  "pm.test('NSU com 10 dígitos', () => pm.expect(d.nsu).to.match(/^\\d{10}$/));",
+                  "pm.test('código de autorização com 9 dígitos', () => pm.expect(d.codigoAutorizacao).to.match(/^\\d{9}$/));",
+                  "pm.test('Location', () => pm.expect(pm.response.headers.get('Location')).to.include('/pagamentos/'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"{{idAutorizado}}\",\n    \"descricao\": {\n      \"valor\": \"500.50\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Payload do enunciado. Valor a partir de 1.00 → AUTORIZADO, com NSU e código de autorização."
+          }
+        },
+        {
+          "name": "Pagamento negado (valor 0.50)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// id único a cada execução: a collection pode rodar várias vezes sem reiniciar a API",
+                  "pm.collectionVariables.set('idNegado', Date.now().toString() + '2');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('NEGADO', () => pm.expect(d.status).to.eql('NEGADO'));",
+                  "pm.test('sem código de autorização', () => pm.expect(d).to.not.have.property('codigoAutorizacao'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"{{idNegado}}\",\n    \"descricao\": {\n      \"valor\": \"0.50\",\n      \"dataHora\": \"01/05/2021 18:35:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Valor abaixo de 1.00 → NEGADO. A transação é gravada (aparece na consulta), mas sem código de autorização."
+          }
+        },
+        {
+          "name": "Pagamento no limite (1.00 autorizado)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// id único a cada execução: a collection pode rodar várias vezes sem reiniciar a API",
+                  "pm.collectionVariables.set('idLimite', Date.now().toString() + '3');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('AUTORIZADO', () => pm.expect(d.status).to.eql('AUTORIZADO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"{{idLimite}}\",\n    \"descricao\": {\n      \"valor\": \"1.00\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"Padaria Pão Quente\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Exatamente 1.00 é AUTORIZADO (a regra é \"abaixo de 1 real\")."
+          }
+        },
+        {
+          "name": "Pagamento parcelado loja (6x)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// id único a cada execução: a collection pode rodar várias vezes sem reiniciar a API",
+                  "pm.collectionVariables.set('idParcelado', Date.now().toString() + '4');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('valor 1200.00', () => pm.expect(r.transacao.descricao.valor).to.eql('1200.00'));",
+                  "pm.test('PARCELADO LOJA 6x', () => { pm.expect(r.transacao.formaPagamento.tipo).to.eql('PARCELADO LOJA'); pm.expect(r.transacao.formaPagamento.parcelas).to.eql('6'); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"5555********4321\",\n    \"id\": \"{{idParcelado}}\",\n    \"descricao\": {\n      \"valor\": \"1200\",\n      \"dataHora\": \"02/05/2021 10:15:00\",\n      \"estabelecimento\": \"Loja de Móveis Casa Boa\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"PARCELADO LOJA\",\n      \"parcelas\": \"6\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Valor sem casas decimais volta formatado como \"1200.00\"."
+          }
+        },
+        {
+          "name": "Pagamento parcelado emissor (3x)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// id único a cada execução: a collection pode rodar várias vezes sem reiniciar a API",
+                  "pm.collectionVariables.set('idEmissor', Date.now().toString() + '5');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "const r = pm.response.json();",
+                  "pm.test('PARCELADO EMISSOR', () => pm.expect(r.transacao.formaPagamento.tipo).to.eql('PARCELADO EMISSOR'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4111********1111\",\n    \"id\": \"{{idEmissor}}\",\n    \"descricao\": {\n      \"valor\": \"89.90\",\n      \"dataHora\": \"03/05/2021 20:00:00\",\n      \"estabelecimento\": \"Farmácia Saúde\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"PARCELADO EMISSOR\",\n      \"parcelas\": \"3\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Validações",
+      "item": [
+        {
+          "name": "Id duplicado (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('código 102', () => pm.expect(pm.response.json().codigo).to.eql('102'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"{{idAutorizado}}\",\n    \"descricao\": {\n      \"valor\": \"10.00\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Reenvia o id do \"Pagamento autorizado\". Rode aquele antes."
+          }
+        },
+        {
+          "name": "Campos inválidos (400 com a lista)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 400', () => pm.expect(pm.response.json().codigo).to.eql('400'));",
+                  "const r = pm.response.json();",
+                  "pm.test('6 campos inválidos', () => pm.expect(r.campos).to.have.lengthOf(6));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444555566661234\",\n    \"id\": \"1\",\n    \"descricao\": {\n      \"valor\": \"500,50\",\n      \"dataHora\": \"2021-05-01 18:30\",\n      \"estabelecimento\": \"\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"CREDITO\",\n      \"parcelas\": \"0\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Cartão sem máscara, valor com vírgula, data fora do formato, estabelecimento vazio, tipo e parcelas inválidos: todos voltam de uma vez em \"campos\"."
+          }
+        },
+        {
+          "name": "AVISTA com 3 parcelas (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 120', () => pm.expect(pm.response.json().codigo).to.eql('120'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"900000000000001\",\n    \"descricao\": {\n      \"valor\": \"100.00\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"3\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Parcelado com 1 parcela (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 120', () => pm.expect(pm.response.json().codigo).to.eql('120'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"900000000000002\",\n    \"descricao\": {\n      \"valor\": \"100.00\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"PARCELADO LOJA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Valor zero (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 121', () => pm.expect(pm.response.json().codigo).to.eql('121'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"900000000000003\",\n    \"descricao\": {\n      \"valor\": \"0.00\",\n      \"dataHora\": \"01/05/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Zero é dado inválido (400), diferente de 0.01 a 0.99, que é NEGADO."
+          }
+        },
+        {
+          "name": "Data inexistente 31/02 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 122', () => pm.expect(pm.response.json().codigo).to.eql('122'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"transacao\": {\n    \"cartao\": \"4444********1234\",\n    \"id\": \"900000000000004\",\n    \"descricao\": {\n      \"valor\": \"100.00\",\n      \"dataHora\": \"31/02/2021 18:30:00\",\n      \"estabelecimento\": \"PetShop Mundo cão\"\n    },\n    \"formaPagamento\": {\n      \"tipo\": \"AVISTA\",\n      \"parcelas\": \"1\"\n    }\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "JSON malformado (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "pm.test('código 400', () => pm.expect(pm.response.json().codigo).to.eql('400'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"transacao\": ",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Consulta",
+      "item": [
+        {
+          "name": "Consultar todos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('lista', () => pm.expect(r).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos"
+              ]
+            },
+            "description": "Todos os pagamentos, inclusive os negados, na ordem em que foram recebidos."
+          }
+        },
+        {
+          "name": "Consultar por id (autorizado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('mesmo id', () => pm.expect(r.transacao.id).to.eql(pm.collectionVariables.get('idAutorizado')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idAutorizado}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idAutorizado}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Consultar por id (negado)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('NEGADO', () => pm.expect(d.status).to.eql('NEGADO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idNegado}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idNegado}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Consultar id inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('código 404', () => pm.expect(pm.response.json().codigo).to.eql('404'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/000000000000000",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "000000000000000"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Estorno",
+      "item": [
+        {
+          "name": "Estornar autorizado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('CANCELADO', () => pm.expect(d.status).to.eql('CANCELADO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idAutorizado}}/estorno",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idAutorizado}}",
+                "estorno"
+              ]
+            },
+            "description": "Pagamento AUTORIZADO passa a CANCELADO."
+          }
+        },
+        {
+          "name": "Estornar novamente (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('código 130', () => pm.expect(pm.response.json().codigo).to.eql('130'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idAutorizado}}/estorno",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idAutorizado}}",
+                "estorno"
+              ]
+            },
+            "description": "Já está CANCELADO."
+          }
+        },
+        {
+          "name": "Estornar negado (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "pm.test('código 130', () => pm.expect(pm.response.json().codigo).to.eql('130'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idNegado}}/estorno",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idNegado}}",
+                "estorno"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Estornar inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('código 404', () => pm.expect(pm.response.json().codigo).to.eql('404'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/000000000000000/estorno",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "000000000000000",
+                "estorno"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Consultar após o estorno",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const d = pm.response.json().transacao.descricao;",
+                  "pm.test('CANCELADO', () => pm.expect(d.status).to.eql('CANCELADO'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/pagamentos/{{idAutorizado}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "pagamentos",
+                "{{idAutorizado}}"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
